@@ -52,6 +52,37 @@ let tab='اليوم';
 function say(t){$('msg').textContent=t}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){say('تعذّر الحفظ على هذا الجهاز. انسخ نسخة احتياطية.')}}
 const list=(a,f,empty)=>a.length?a.map(f).join(''):`<p class="mute">${empty}</p>`;
+let B={g:'الأول',i:0,a:'',n:30};
+function bulk(){const ids=B.a===''?[]:Array.from({length:B.n},(_,k)=>B.g+' - '+(+B.a+k));
+return `<h2>رصد مادة للفصل كله</h2><select aria-label="الصف" onchange="setB('g',this.value)">${G.map(g=>`<option value="${g}" ${g===B.g?'selected':''}>الصف ${g}</option>`).join('')}</select>
+<select aria-label="المادة" onchange="setB('i',+this.value)">${D.sub.map((x,i)=>`<option value="${i}" ${i===B.i?'selected':''}>${esc(x)}</option>`).join('')}</select>
+<div class="row"><input type="number" inputmode="numeric" placeholder="أول رقم سري" value="${esc(B.a)}" onchange="setB('a',this.value)"><input type="number" inputmode="numeric" aria-label="عدد الطلاب" value="${B.n}" onchange="setB('n',Math.min(100,Math.max(1,parseInt(this.value)||1)))"></div>
+${ids.map((id,k)=>{const x=D.st.find(y=>y.id===id);return `<div class="row"><span style="min-width:80px;padding:9px">${+B.a+k}</span><input class="bk" data-id="${esc(id)}" type="number" inputmode="decimal" aria-label="درجة ${+B.a+k}" value="${x?esc(x.g[B.i]):''}" placeholder="من ${D.max[B.i]}"></div>`}).join('')}
+${ids.length?'<input id="bwhy" placeholder="سبب التعديل (عند تغيير درجة محفوظة)"><button class="go" onclick="saveB()">احفظ درجات الفصل</button>':'<p class="mute">اكتب أول رقم سري وعدد الطلاب لتظهر القائمة. احفظ قبل تغيير الصف أو المادة أو القسم.</p>'}`}
+function setB(k,v){B[k]=v;say('');render()}
+function saveB(){const i=B.i,els=[...document.querySelectorAll('.bk')];
+if(els.some(e=>e.validity.badInput||(e.value!==''&&(+e.value<0||+e.value>D.max[i]))))return say('توجد درجة غير صحيحة أو أكبر من العظمى. لم يُحفظ شيء.');
+const ch=els.map(e=>({id:e.dataset.id,v:e.value,x:D.st.find(y=>y.id===e.dataset.id)})).filter(c=>c.v!==(c.x?c.x.g[i]:''));
+if(!ch.length)return say('لا توجد تغييرات.');
+const ed=ch.filter(c=>c.x&&c.x.g[i]!==''),w=$('bwhy').value.trim();
+if(ed.length&&!w)return say('اكتب سبب التعديل. لم يُحفظ شيء.');
+ed.forEach(c=>D.log.push({t:`تعديل ${D.sub[i]} سري ${c.id}: من (${c.x.g[i]}) إلى (${c.v}). السبب: ${w}`,at:now()}));
+ch.forEach(c=>{let x=c.x;if(!x){x={id:c.id,g:D.sub.map(()=>'')};D.st.push(x)}x.g[i]=c.v});
+done('حُفظت '+ch.length+' درجة.')}
+if(!D.m30){D.max=D.sub.map(()=>30);D.min=D.sub.map(()=>15);D.m30=1}
+function fill(){const all=['اللغة العربية','العلوم','اللغة الإنجليزية','الرياضيات','الدراسات الاجتماعية','التربية الدينية','التربية الفنية','الكمبيوتر وتكنولوجيا المعلومات'];
+all.forEach((n,i)=>{if(D.sub[i]===undefined||D.sub[i]==='المادة '+(i+1))D.sub[i]=n;if(D.max[i]===undefined){D.max[i]=30;D.min[i]=15}});
+D.st.forEach(x=>{while(x.g.length<D.sub.length)x.g.push('')})}
+fill();
+let timer;
+const gradeInputs=()=>[...document.querySelectorAll('.bk,input[id^=g][type=number]')];
+function advance(el){clearTimeout(timer);if(!el.isConnected||el.value==='')return;
+const i=el.classList.contains('bk')?B.i:+el.id.slice(1);
+if(+el.value<0||+el.value>D.max[i])return say('الدرجة أكبر من '+D.max[i]+' أو غير صحيحة.');
+say('');const a=gradeInputs().filter(x=>x.classList.contains('bk')===el.classList.contains('bk')),n=a[a.indexOf(el)+1];
+if(n){n.focus();n.select()}else el.blur()}
+document.addEventListener('input',e=>{if(!gradeInputs().includes(e.target))return;clearTimeout(timer);const el=e.target;timer=setTimeout(()=>{if(document.activeElement===el)advance(el)},1000)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&gradeInputs().includes(e.target)){e.preventDefault();advance(e.target)}});
 const views={
 'الجدول':sched,
 'اليوم':()=>`<button id="seal" class="${D.open?'open':''}" onclick="toggle()">${D.open?'الحجرة مفتوحة<br>اضغط للغلق':'الحجرة مغلقة<br>اضغط للفتح'}</button>
@@ -60,13 +91,13 @@ const views={
 <h2>المحاضر والتعديلات</h2>${list([...D.log].reverse(),x=>`<div class="item">${esc(x.t)}<div class="mute">${esc(x.at)}</div></div>`,'لا توجد محاضر بعد. ابدأ بفتح الحجرة.')}`,
 'الغياب':()=>`<input id="an" placeholder="اسم الطالب"><input id="as" inputmode="numeric" placeholder="رقم الجلوس"><input id="ac" placeholder="اللجنة">${gradeSel('ag')}<input id="am" list="subs" placeholder="المادة"><datalist id="subs">${[...new Set(X.flatMap(x=>x.slice(2).map(e=>e[1])))].map(n=>`<option value="${n}">`).join('')}</datalist><button class="go" onclick="addAbs()">سجّل الغياب</button>
 <h2>الغائبون: ${D.abs.length}</h2>${list(D.abs,(x,i)=>`<div class="item">${esc(x.n)} (جلوس ${esc(x.s)})<div class="mute">الصف ${esc(x.g||'')}، لجنة ${esc(x.c)}، ${esc(x.m)}، ${esc(x.at)}</div><button onclick="delAbs(${i})">احذف</button></div>`,'لم يُسجَّل غياب.')}`,
-'الرصد':()=>{const full=D.st.filter(s=>s.g.every(v=>v!==''));const pass=full.filter(s=>s.g.every((v,i)=>+v>=D.min[i])).length;
+'الرصد':()=>{const full=D.st.filter(s=>s.g.slice(0,5).every(v=>v!==''));const pass=full.filter(s=>s.g.slice(0,5).every((v,i)=>+v>=D.min[i])).length;
 return `<div class="item">مكتمل الرصد: ${full.length} من ${D.st.length}. ناجح: ${pass}. راسب: ${full.length-pass}. نسبة النجاح: ${full.length?(pass*100/full.length).toFixed(1):0}%</div>
-<h2>رصد طالب</h2>${gradeSel('rg').replace('<select','<select onchange="load()"')}<input id="num" inputmode="numeric" placeholder="الرقم السري" onchange="load()">
+${bulk()}<h2>رصد طالب</h2>${gradeSel('rg').replace('<select','<select onchange="load()"')}<input id="num" inputmode="numeric" placeholder="الرقم السري" onchange="load()">
 ${D.sub.map((s,i)=>`<input id="g${i}" type="number" inputmode="decimal" placeholder="${esc(s)} من ${D.max[i]}">`).join('')}
 <input id="why" placeholder="سبب التعديل (عند تغيير درجة محفوظة)"><button class="go" onclick="addG()">احفظ الدرجات</button>
-${list(D.st,s=>`<div class="item">سري ${esc(s.id)}: ${s.g.map(v=>v===''?'–':esc(v)).join(' | ')}<div class="mute">المجموع ${s.g.reduce((a,v)=>a+ +v,0)}</div></div>`,'لم تُرصد درجات بعد.')}
-<h2>المواد والنهايات</h2><p class="mute">اضبطها قبل الرصد: الاسم، العظمى، الصغرى.</p>${D.sub.map((s,i)=>`<div class="row"><input value="${esc(s)}" onchange="cfg('sub',${i},this.value)"><input type="number" value="${D.max[i]}" onchange="cfg('max',${i},+this.value)"><input type="number" value="${D.min[i]}" onchange="cfg('min',${i},+this.value)"></div>`).join('')}`},
+${list(D.st,s=>`<div class="item">سري ${esc(s.id)}: ${s.g.map(v=>v===''?'–':esc(v)).join(' | ')}<div class="mute">المجموع ${s.g.slice(0,5).reduce((a,v)=>a+ +v,0)}</div></div>`,'لم تُرصد درجات بعد.')}
+<h2>المواد والنهايات</h2><p class="mute">المجموع ونسبة النجاح من المواد الخمس الأولى فقط. الثلاث الأخيرة لا تضاف للمجموع.</p><p class="mute">اضبطها قبل الرصد: الاسم، العظمى، الصغرى.</p>${D.sub.map((s,i)=>`<div class="row"><input value="${esc(s)}" onchange="cfg('sub',${i},this.value)"><input type="number" value="${D.max[i]}" onchange="cfg('max',${i},+this.value)"><input type="number" value="${D.min[i]}" onchange="cfg('min',${i},+this.value)"></div>`).join('')}`},
 'المهام':()=>`<h2>توزيع العمل</h2>${T.map((t,i)=>`<div class="item">${t}<input value="${esc(D.tasks[i])}" placeholder="القائم بالعمل" onchange="D.tasks[${i}]=this.value;save()"></div>`).join('')}
 <h2>نسخة احتياطية</h2><p class="mute">البيانات محفوظة على هذا الموبايل فقط. انسخ النص واحفظه في مكان آمن.</p><textarea id="bk" rows="4" placeholder="الصق نسخة هنا لاستعادتها"></textarea><button onclick="backup()">انسخ البيانات</button><button onclick="restore()">استعد من النص الملصق</button>`};
 function render(){$('v').innerHTML=views[tab]();$('nav').innerHTML=Object.keys(views).map(k=>`<button class="${k===tab?'on':''}" onclick="tab='${k}';say('');render();scrollTo(0,0)">${k}</button>`).join('')}
@@ -82,7 +113,7 @@ if(s.g.some((v,i)=>v!==''&&v!==g[i])){const w=$('why').value.trim();if(!w)return
 s.g=g;done('حُفظت الدرجات.')}
 function cfg(k,i,v){D[k][i]=v;done('حُفظ الإعداد.')}
 function backup(){const b=$('bk');b.value=JSON.stringify(D);b.select();const manual=()=>say('حدد النص وانسخه يدوياً.');try{navigator.clipboard.writeText(b.value).then(()=>say('نُسخت البيانات.'),manual)}catch(e){manual()}}
-function restore(){try{const x=JSON.parse($('bk').value);if(!Array.isArray(x.st)||!Array.isArray(x.abs)||!Array.isArray(x.log))throw 0;D=Object.assign(D,x);done('استُعيدت البيانات.')}catch(e){say('النص الملصق ليس نسخة صحيحة.')}}
+function restore(){try{const x=JSON.parse($('bk').value);if(!Array.isArray(x.st)||!Array.isArray(x.abs)||!Array.isArray(x.log))throw 0;D=Object.assign(D,x);fill();done('استُعيدت البيانات.')}catch(e){say('النص الملصق ليس نسخة صحيحة.')}}
 render();
 </script>
 </body>
